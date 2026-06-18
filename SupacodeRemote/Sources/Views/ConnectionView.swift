@@ -77,6 +77,10 @@ struct ConnectionView: View {
         }
       }
       .navigationTitle("Supacode Remote")
+      // Persist on every edit so host/port/username/password are restored on the
+      // next launch, even if the app is hard-killed before connecting.
+      .onChange(of: model.config) { model.persist() }
+      .onChange(of: model.secretInput) { model.persist() }
     }
   }
 }

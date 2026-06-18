@@ -47,6 +47,18 @@ final class AppModel {
     }
   }
 
+  /// Persist both the non-secret config and the secret (password / key) on every
+  /// edit, so connection details survive app restarts — including a hard kill
+  /// from Xcode during fast iteration, not just a successful `connect()`.
+  ///
+  /// Re-saving the secret here (under the current `keychainAccount`) keeps it in
+  /// sync when host/username/port change, so it always reloads on next launch.
+  /// Convenience over security — deliberately stores the password locally.
+  func persist() {
+    persistConfig()
+    KeychainStore.save(secretInput, account: config.keychainAccount)
+  }
+
   // MARK: - Connection.
 
   func connect() async {
