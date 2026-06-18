@@ -1,0 +1,96 @@
+# Taskfile for SupacodeRemote (iOS).
+# Run `task` to list available tasks. Requires: xcodegen, xcodebuild, go-task.
+version: "3"
+
+vars:
+  PROJECT: SupacodeRemote.xcodeproj
+  SCHEME: SupacodeRemote
+  BUNDLE_ID: com.ajsteiger.SupacodeRemote
+  DERIVED: .build/dd
+  # Simulator used by `build` / `test`.
+  SIM_DEST: "platform=iOS Simulator,name=iPhone 17"
+  # Physical device (Alex's iPhone 13). Override with `DEVICE_UDID=... task run`.
+  DEVICE_UDID: "00008110-0006416C2E9B801E"
+  DEVICE_DEST: "platform=iOS,id={{.DEVICE_UDID}}"
+  APP_PATH: "{{.DERIVED}}/Build/Products/Debug-iphoneos/SupacodeRemote.app"
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  generate:
+    desc: Generate the Xcode project from project.yml
+    cmds:
+      - xcodegen generate
+    sources:
+      - project.yml
+    generates:
+      - "{{.PROJECT}}/project.pbxproj"
+
+  deps:
+    desc: Resolve SwiftPM package dependencies (Citadel, NIO, …)
+    deps: [generate]
+    cmds:
+      - xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}} -resolvePackageDependencies
+
+  build:
+    desc: Build for the iOS Simulator
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}}
+        -destination '{{.SIM_DEST}}' -derivedDataPath {{.DERIVED}} build
+
+  build-device:
+    desc: Build a signed app for the physical device
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}}
+        -destination '{{.DEVICE_DEST}}' -derivedDataPath {{.DERIVED}}
+        -allowProvisioningUpdates build
+
+  test:
+    desc: Run unit tests on the iOS Simulator
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}}
+        -destination '{{.SIM_DEST}}' -derivedDataPath {{.DERIVED}} test
+
+  install:
+    desc: Build and install the app onto the device (no launch)
+    deps: [build-device]
+    cmds:
+      - xcrun devicectl device install app --device {{.DEVICE_UDID}} "{{.APP_PATH}}"
+
+  launch:
+    desc: Launch the installed app on the device
+    cmds:
+      - xcrun devicectl device process launch --device {{.DEVICE_UDID}} {{.BUNDLE_ID}}
+
+  run:
+    desc: Build, install, and launch on the device (deploy to iPhone)
+    cmds:
+      - task: install
+      - task: launch
+
+  devices:
+    desc: List connected devices
+    cmds:
+      - xcrun devicectl list devices
+
+  open:
+    desc: Open the project in Xcode
+    deps: [generate]
+    cmds:
+      - open {{.PROJECT}}
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - rm -rf {{.DERIVED}}
+      - xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}} clean || true
