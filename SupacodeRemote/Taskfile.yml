@@ -94,3 +94,28 @@ tasks:
     cmds:
       - rm -rf {{.DERIVED}}
       - xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}} clean || true
+
+  # --- macOS app (Supacode) -------------------------------------------------
+  # The macOS app is built from the repo root via the Tuist Makefile. The
+  # `supacode` CLI is bundled automatically by the app's "Embed Runtime Assets"
+  # build phase, so building the app is all that's needed to get the CLI into
+  # Contents/Resources/bin/supacode. These tasks just wrap the root Makefile
+  # so it can be driven from `task` like everything else.
+
+  app:build:
+    desc: Build the macOS app (Debug) with the CLI bundled
+    dir: ..
+    cmds:
+      - make build-app
+
+  app:run:
+    desc: Build and launch the macOS app (Debug) — fresh build includes the CLI
+    dir: ..
+    cmds:
+      - make run-app
+
+  app:install:
+    desc: Build and install the macOS app to /Applications (CLI bundled)
+    dir: ..
+    cmds:
+      - make install-dev-build
