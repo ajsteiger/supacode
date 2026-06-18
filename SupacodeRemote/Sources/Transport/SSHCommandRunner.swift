@@ -25,6 +25,9 @@ actor SSHCommandRunner: RemoteCommandRunner {
   func connect() async throws {
     if client != nil { return }
     let auth = try Self.authenticationMethod(config: config, secret: secret)
+    RemoteLog.ssh.notice(
+      "connect → \(self.config.username, privacy: .public)@\(self.config.host, privacy: .public):\(self.config.port, privacy: .public) auth=\(self.config.authKind.rawValue, privacy: .public)"
+    )
     do {
       client = try await SSHClient.connect(
         host: config.host,
@@ -33,23 +36,48 @@ actor SSHCommandRunner: RemoteCommandRunner {
         hostKeyValidator: .acceptAnything(),
         reconnect: .never
       )
+      RemoteLog.ssh.notice("connect → SSH session established")
     } catch {
-      throw RemoteError.connectionFailed(error.localizedDescription)
+      let detail = Self.describe(error)
+      RemoteLog.ssh.error("connect → failed: \(detail, privacy: .public)")
+      throw RemoteError.connectionFailed(detail)
     }
   }
 
   func run(_ command: String) async throws -> CommandResult {
     try await connect()
     guard let client else { throw RemoteError.notConnected }
+    RemoteLog.ssh.debug("run → \(command, privacy: .public)")
+
+    // Stream stdout+stderr so we keep the remote's own text even when the
+    // command exits non-zero (Citadel throws `CommandFailed` *after* yielding
+    // all output). This is what surfaces e.g. "zsh: command not found: supacode".
+    var collected = ""
     do {
-      let buffer = try await client.executeCommand(command, mergeStreams: true)
-      let text = String(buffer: buffer).trimmingCharacters(in: .newlines)
+      let stream = try await client.executeCommandStream(command, inShell: false)
+      for try await chunk in stream {
+        switch chunk {
+        case .stdout(let buffer), .stderr(let buffer):
+          collected += String(buffer: buffer)
+        }
+      }
+      let text = collected.trimmingCharacters(in: .newlines)
+      RemoteLog.ssh.debug("run → ok (\(text.count, privacy: .public) bytes)")
       return CommandResult(output: text)
+    } catch let failure as SSHClient.CommandFailed {
+      let text = collected.trimmingCharacters(in: .whitespacesAndNewlines)
+      RemoteLog.ssh.error(
+        "run → exit \(failure.exitCode, privacy: .public): \(command, privacy: .public) :: \(text, privacy: .public)"
+      )
+      let message =
+        text.isEmpty
+        ? "Command exited \(failure.exitCode) (no output): \(command)"
+        : "Command exited \(failure.exitCode): \(text)"
+      throw RemoteError.commandFailed(command: command, message: message)
     } catch {
-      // Non-zero exit or transport error. `mergeStreams: true` means any text the
-      // remote printed is consumed by Citadel before the throw, so we surface the
-      // error's own description.
-      throw RemoteError.commandFailed(command: command, message: "\(error)")
+      let detail = Self.describe(error)
+      RemoteLog.ssh.error("run → error: \(command, privacy: .public) :: \(detail, privacy: .public)")
+      throw RemoteError.commandFailed(command: command, message: detail)
     }
   }
 
@@ -59,6 +87,13 @@ actor SSHCommandRunner: RemoteCommandRunner {
   }
 
   // MARK: - Helpers.
+
+  /// Rich, debuggable description. NIO/Citadel errors have unhelpful
+  /// `localizedDescription`s ("The operation couldn't be completed…"), so
+  /// include the concrete error type alongside its full value.
+  static func describe(_ error: Error) -> String {
+    "\(type(of: error)): \(error)"
+  }
 
   private static func authenticationMethod(
     config: ConnectionConfig,

@@ -67,8 +67,10 @@ final class AppModel {
       return
     }
     status = .connecting
-    persistConfig()
-    KeychainStore.save(secretInput, account: config.keychainAccount)
+    persist()
+    RemoteLog.connection.notice(
+      "connect requested → \(self.config.username, privacy: .public)@\(self.config.host, privacy: .public):\(self.config.port, privacy: .public) cli=\(self.config.cliPath, privacy: .public) loginShell=\(self.config.useLoginShell, privacy: .public)"
+    )
 
     let secret: ConnectionSecret =
       switch config.authKind {
@@ -83,10 +85,13 @@ final class AppModel {
       try await client.ping()
       self.client = client
       status = .connected
+      RemoteLog.connection.notice("connected (SSH + supacode ping ok)")
     } catch {
       await client.disconnect()
       self.client = nil
-      status = .failed((error as? RemoteError)?.errorDescription ?? error.localizedDescription)
+      let message = (error as? RemoteError)?.errorDescription ?? error.localizedDescription
+      status = .failed(message)
+      RemoteLog.connection.error("connect failed: \(message, privacy: .public)")
     }
   }
 

@@ -52,10 +52,11 @@ struct ConnectionView: View {
         }
 
         if case .failed(let message) = model.status {
-          Section {
+          Section("Error") {
             Text(message)
               .foregroundStyle(.red)
-              .font(.callout)
+              .font(.system(.footnote, design: .monospaced))
+              .textSelection(.enabled)
           }
         }
 
