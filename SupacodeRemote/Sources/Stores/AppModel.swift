@@ -1,0 +1,86 @@
+import Foundation
+import Observation
+
+/// Root app state: owns the connection config, the live ``SupacodeClient``, and
+/// connection status. Persists the non-secret config in `UserDefaults` and the
+/// secret in the Keychain.
+@MainActor
+@Observable
+final class AppModel {
+  enum Status: Equatable {
+    case disconnected
+    case connecting
+    case connected
+    case failed(String)
+  }
+
+  private static let configKey = "supacode.remote.config"
+
+  var config: ConnectionConfig
+  /// Held only in memory + Keychain; never written to `UserDefaults`.
+  var secretInput: String = ""
+
+  private(set) var status: Status = .disconnected
+  private(set) var client: SupacodeClient?
+
+  init() {
+    if let data = UserDefaults.standard.data(forKey: Self.configKey),
+      let saved = try? JSONDecoder().decode(ConnectionConfig.self, from: data)
+    {
+      config = saved
+      secretInput = KeychainStore.load(account: saved.keychainAccount) ?? ""
+    } else {
+      config = ConnectionConfig()
+    }
+  }
+
+  var isConnected: Bool {
+    if case .connected = status { return true }
+    return false
+  }
+
+  // MARK: - Persistence.
+
+  func persistConfig() {
+    if let data = try? JSONEncoder().encode(config) {
+      UserDefaults.standard.set(data, forKey: Self.configKey)
+    }
+  }
+
+  // MARK: - Connection.
+
+  func connect() async {
+    guard config.isComplete else {
+      status = .failed("Fill in host and username first.")
+      return
+    }
+    status = .connecting
+    persistConfig()
+    KeychainStore.save(secretInput, account: config.keychainAccount)
+
+    let secret: ConnectionSecret =
+      switch config.authKind {
+      case .password: .password(secretInput)
+      case .privateKeyRSA: .privateKeyRSA(secretInput)
+      }
+
+    let runner = SSHCommandRunner(config: config, secret: secret)
+    let client = SupacodeClient(runner: runner, config: config)
+    do {
+      try await client.connect()
+      try await client.ping()
+      self.client = client
+      status = .connected
+    } catch {
+      await client.disconnect()
+      self.client = nil
+      status = .failed((error as? RemoteError)?.errorDescription ?? error.localizedDescription)
+    }
+  }
+
+  func disconnect() async {
+    await client?.disconnect()
+    client = nil
+    status = .disconnected
+  }
+}
