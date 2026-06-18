@@ -12,8 +12,10 @@ struct WorktreeDetailView: View {
   var body: some View {
     List {
       Section("Worktree") {
-        Text(worktree.id)
+        Text(worktree.displayName)
+        Text(worktree.fullPath)
           .font(.system(.footnote, design: .monospaced))
+          .foregroundStyle(.secondary)
           .textSelection(.enabled)
       }
 
@@ -64,7 +66,7 @@ struct WorktreeDetailView: View {
         Button("Delete Worktree", role: .destructive) { confirmingDelete = true }
       }
     }
-    .navigationTitle("Worktree")
+    .navigationTitle(worktree.displayName)
     .navigationBarTitleDisplayMode(.inline)
     .disabled(busy)
     .refreshable { await loadScripts() }

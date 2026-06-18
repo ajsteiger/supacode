@@ -47,6 +47,19 @@ final class SupacodeClient: Sendable {
     _ = try await run(["--help"])
   }
 
+  // MARK: - Live mirror.
+
+  /// Streams a surface's screen as newline-delimited JSON frames (see
+  /// ``TerminalFrame``) over a long-lived SSH channel. The caller decodes the
+  /// frames and applies them to a local grid. Runs until the surface closes or
+  /// the connection is torn down (``disconnect()``).
+  func watchSurface(worktree: String, surface: String) async throws
+    -> AsyncThrowingStream<String, Error>
+  {
+    try await runner.stream(
+      command(for: ["surface", "watch", "--worktree", worktree, "--surface", surface]))
+  }
+
   // MARK: - Reads.
 
   func listRepos() async throws -> [Repo] {

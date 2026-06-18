@@ -41,6 +41,13 @@ protocol RemoteCommandRunner: Sendable {
   /// Throws ``RemoteError/commandFailed(command:message:)`` on a non-zero exit.
   func run(_ command: String) async throws -> CommandResult
 
+  /// Run a long-lived command and stream its combined stdout/stderr as decoded
+  /// text chunks. Returns as soon as the channel is open (it does NOT wait for
+  /// the command to finish), so the connection stays free for other commands.
+  /// The stream finishes when the command exits or the connection drops.
+  /// Used by `surface watch`.
+  func stream(_ command: String) async throws -> AsyncThrowingStream<String, Error>
+
   /// Tear down the connection.
   func close() async
 }

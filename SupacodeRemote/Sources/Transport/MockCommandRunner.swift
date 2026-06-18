@@ -37,5 +37,14 @@ actor MockCommandRunner: RemoteCommandRunner {
     return CommandResult(output: "")
   }
 
+  func stream(_ command: String) async throws -> AsyncThrowingStream<String, Error> {
+    commands.append(command)
+    let output = responses.first { command.contains($0.key) }?.value ?? ""
+    return AsyncThrowingStream { continuation in
+      if !output.isEmpty { continuation.yield(output) }
+      continuation.finish()
+    }
+  }
+
   func close() async {}
 }

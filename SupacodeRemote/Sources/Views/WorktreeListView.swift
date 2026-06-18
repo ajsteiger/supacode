@@ -21,8 +21,7 @@ struct WorktreeListView: View {
           HStack {
             Image(systemName: worktree.focused ? "largecircle.fill.circle" : "circle")
               .foregroundStyle(worktree.focused ? Color.accentColor : .secondary)
-            Text(worktree.id)
-              .font(.system(.body, design: .monospaced))
+            Text(worktree.displayName)
               .lineLimit(1)
               .truncationMode(.middle)
           }
@@ -31,7 +30,7 @@ struct WorktreeListView: View {
     }
     .navigationTitle("Worktrees")
     .navigationDestination(for: Worktree.self) { worktree in
-      WorktreeDetailView(client: client, worktree: worktree)
+      WorktreeTerminalView(client: client, worktree: worktree)
     }
     .overlay { if loading && worktrees.isEmpty { ProgressView() } }
     .refreshable { await load() }

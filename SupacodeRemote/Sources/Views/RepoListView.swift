@@ -19,10 +19,16 @@ struct RepoListView: View {
       }
       ForEach(repos) { repo in
         HStack {
-          Text(repo.id)
-            .font(.system(.body, design: .monospaced))
-            .lineLimit(1)
-            .truncationMode(.middle)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(repo.displayName)
+              .lineLimit(1)
+              .truncationMode(.middle)
+            Text(repo.fullPath)
+              .font(.system(.caption2, design: .monospaced))
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              .truncationMode(.head)
+          }
           Spacer()
           Button {
             newWorktreeRepo = repo
@@ -70,8 +76,10 @@ private struct NewWorktreeSheet: View {
     NavigationStack {
       Form {
         Section("Repository") {
-          Text(repo.id)
+          Text(repo.displayName)
+          Text(repo.fullPath)
             .font(.system(.footnote, design: .monospaced))
+            .foregroundStyle(.secondary)
         }
         Section("New Worktree") {
           TextField("Branch name", text: $branch)

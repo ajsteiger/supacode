@@ -81,6 +81,36 @@ actor SSHCommandRunner: RemoteCommandRunner {
     }
   }
 
+  func stream(_ command: String) async throws -> AsyncThrowingStream<String, Error> {
+    try await connect()
+    guard let client else { throw RemoteError.notConnected }
+    RemoteLog.ssh.debug("stream → \(command, privacy: .public)")
+
+    // Open the channel and hand back the stream immediately; pump it on a
+    // detached task so the actor isn't held for the (unbounded) lifetime of the
+    // command. Closing this runner tears down the client, which ends the
+    // Citadel stream and finishes the pump.
+    let citadel = try await client.executeCommandStream(command, inShell: false)
+    let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
+    // Detached so pumping the (unbounded) stream never occupies this actor —
+    // `run()` must stay free to send input while a watch is live.
+    let pump = Task.detached {
+      do {
+        for try await chunk in citadel {
+          switch chunk {
+          case .stdout(let buffer), .stderr(let buffer):
+            continuation.yield(String(buffer: buffer))
+          }
+        }
+        continuation.finish()
+      } catch {
+        continuation.finish(throwing: error)
+      }
+    }
+    continuation.onTermination = { _ in pump.cancel() }
+    return stream
+  }
+
   func close() async {
     try? await client?.close()
     client = nil

@@ -41,6 +41,7 @@ private struct ConnectedView: View {
 /// Connection status + disconnect, shown in the third tab.
 private struct StatusView: View {
   @Environment(AppModel.self) private var model
+  @State private var broughtToFront = false
 
   var body: some View {
     List {
@@ -50,9 +51,21 @@ private struct StatusView: View {
         LabeledContent("CLI", value: model.config.cliPath)
       }
       Section {
-        Button("Bring Supacode to Front") {
-          Task { try? await model.client?.bringToFront() }
+        Button {
+          Task {
+            try? await model.client?.bringToFront()
+            broughtToFront = true
+          }
+        } label: {
+          Label(
+            broughtToFront ? "Brought to Front on Mac" : "Show Supacode Window on Mac",
+            systemImage: broughtToFront ? "checkmark.circle" : "macwindow.on.rectangle"
+          )
         }
+      } footer: {
+        Text("Activates the Supacode window on the Mac itself — useful when you're at the Mac or screen-sharing it. There's no visible change on this phone.")
+      }
+      Section {
         Button("Disconnect", role: .destructive) {
           Task { await model.disconnect() }
         }

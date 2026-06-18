@@ -100,4 +100,19 @@ final class AppModel {
     client = nil
     status = .disconnected
   }
+
+  /// Builds a *separate* client on its own SSH connection for a long-lived
+  /// stream (`surface watch`), so the live mirror can be torn down independently
+  /// of the main command connection — and so a blocked stream never stalls
+  /// command sends. Returns nil if the connection isn't configured.
+  func makeStreamingClient() -> SupacodeClient? {
+    guard config.isComplete else { return nil }
+    let secret: ConnectionSecret =
+      switch config.authKind {
+      case .password: .password(secretInput)
+      case .privateKeyRSA: .privateKeyRSA(secretInput)
+      }
+    let runner = SSHCommandRunner(config: config, secret: secret)
+    return SupacodeClient(runner: runner, config: config)
+  }
 }

@@ -469,6 +469,12 @@ final class WorktreeTerminalState {
     tabManager.tabs.contains(where: { $0.id == tabId })
   }
 
+  /// Plain-text snapshot of a surface's visible screen, for the iOS remote
+  /// mirror. Nil if the surface isn't present in this worktree.
+  func surfaceScreenSnapshot(surfaceID: UUID) -> String? {
+    surfaces[surfaceID]?.remoteScreenSnapshot()
+  }
+
   /// Surface IDs in a single tab (one entry per leaf of the tab's split tree).
   /// Empty if the tab does not exist.
   func surfaceIDs(inTab tabId: TerminalTabID) -> [UUID] {
