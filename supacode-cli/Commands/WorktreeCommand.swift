@@ -35,7 +35,7 @@ extension WorktreeCommand {
       for item in items {
         let isFocused = !(item["focused"] ?? "").isEmpty
         guard !focused || isFocused else { continue }
-        print(formatListLine(item["id"] ?? "", focused: isFocused))
+        print(formatWorktreeListLine(item, focused: isFocused))
       }
     }
   }

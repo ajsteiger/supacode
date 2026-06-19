@@ -10,6 +10,7 @@ struct SurfaceCommand: ParsableCommand {
       Focus.self,
       Split.self,
       Close.self,
+      Watch.self,
     ],
     defaultSubcommand: Focus.self
   )
@@ -102,6 +103,44 @@ extension SurfaceCommand {
         )
       )
       print(resolvedID)
+    }
+  }
+
+  struct Watch: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Stream a surface's screen as newline-delimited JSON frames (used by the iOS remote)."
+    )
+
+    @Option(name: [.short, .long], help: "Worktree ID. Defaults to $SUPACODE_WORKTREE_ID.")
+    var worktree: String?
+
+    @Option(name: [.short, .long], help: "Surface ID. Defaults to $SUPACODE_SURFACE_ID.")
+    var surface: String?
+
+    func run() throws {
+      // Exit cleanly when the consumer closes our stdout (SSH channel gone)
+      // instead of dying on SIGPIPE, so we close the app socket on the way out
+      // and the app stops streaming.
+      signal(SIGPIPE, SIG_IGN)
+
+      let wID = try resolveWorktreeID(worktree)
+      let sID = try resolveSurfaceID(surface)
+      let socketPath = try Dispatcher.resolveSocket()
+      let request = try JSONSerialization.data(withJSONObject: [
+        "query": "surfaceWatch",
+        "worktreeID": wID,
+        "surfaceID": sID,
+      ])
+
+      let stdout = FileHandle.standardOutput
+      try SocketClient.streamResponse(to: socketPath, data: request) { chunk in
+        do {
+          try stdout.write(contentsOf: chunk)
+        } catch {
+          // Consumer (the SSH channel) closed — end the stream.
+          throw ExitCode.success
+        }
+      }
     }
   }
 

@@ -1,0 +1,88 @@
+# go-task runner (https://taskfile.dev) — convenience wrapper around the
+# xcodebuild / tuist flow. Install with `brew install go-task` (or `mise use
+# -g go-task`). Run `task` with no args to list available tasks.
+#
+# These mirror the Makefile targets but are handy for running the test suite
+# in particular: `task test`.
+version: '3'
+
+vars:
+  WORKSPACE: supacode.xcworkspace
+  SCHEME: supacode
+  DESTINATION: platform=macOS
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  generate:
+    desc: Resolve packages and generate the Xcode workspace (skipped if already generated)
+    cmds:
+      - mise exec -- tuist install
+      - mise exec -- tuist generate --no-open
+    status:
+      # Skip regeneration when the workspace already exists. Delete
+      # supacode.xcworkspace (or run `task generate --force`) to regenerate.
+      - test -d {{.WORKSPACE}}
+
+  test:
+    desc: Run the full test suite (macOS)
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild test
+        -workspace {{.WORKSPACE}}
+        -scheme {{.SCHEME}}
+        -destination "{{.DESTINATION}}"
+        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+        -skipMacroValidation
+        -parallel-testing-enabled NO
+
+  test:suite:
+    desc: 'Run a single suite, e.g. `task test:suite -- LayoutPersistenceManagerTests`'
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild test
+        -workspace {{.WORKSPACE}}
+        -scheme {{.SCHEME}}
+        -destination "{{.DESTINATION}}"
+        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+        -skipMacroValidation
+        -parallel-testing-enabled NO
+        -only-testing:supacodeTests/{{.CLI_ARGS}}
+
+  build:
+    desc: Build the macOS app (Debug)
+    deps: [generate]
+    cmds:
+      - >-
+        xcodebuild build
+        -workspace {{.WORKSPACE}}
+        -scheme {{.SCHEME}}
+        -configuration Debug
+        -destination "{{.DESTINATION}}"
+        -skipMacroValidation
+
+  run:
+    desc: Build then launch the Debug app
+    deps: [build]
+    cmds:
+      - |
+        settings="$(xcodebuild -workspace {{.WORKSPACE}} -scheme {{.SCHEME}} -configuration Debug -showBuildSettings -json 2>/dev/null)"
+        build_dir="$(echo "$settings" | jq -r '.[0].buildSettings.BUILT_PRODUCTS_DIR')"
+        product="$(echo "$settings" | jq -r '.[0].buildSettings.FULL_PRODUCT_NAME')"
+        exec_name="$(echo "$settings" | jq -r '.[0].buildSettings.EXECUTABLE_NAME')"
+        exec "$build_dir/$product/Contents/MacOS/$exec_name"
+
+  install:
+    desc: Build (Debug) and install to /Applications as the canonical app, repointing the supacode CLI
+    cmds:
+      # Delegates to the Makefile so the install + CLI-symlink logic lives in
+      # one place. Does NOT relaunch: this session may run inside Supacode, and
+      # auto-relaunching would tear it down. Quit + reopen from /Applications
+      # afterwards (sessions survive a plain Quit via zmx).
+      - make install-dev-build

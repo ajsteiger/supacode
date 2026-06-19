@@ -230,6 +230,16 @@ final class WorktreeTerminalManager {
     return state.listSurfaces(tabID: terminalTabID)
   }
 
+  /// Plain-text snapshot of a surface's visible screen, for the iOS remote
+  /// mirror (`supacode surface watch`). Nil if the worktree/surface is unknown.
+  func readSurfaceScreen(worktreeID: String, surfaceID: String) -> String? {
+    let decoded = worktreeID.removingPercentEncoding ?? worktreeID
+    guard let state = states[decoded], let surfaceUUID = UUID(uuidString: surfaceID) else {
+      return nil
+    }
+    return state.surfaceScreenSnapshot(surfaceID: surfaceUUID)
+  }
+
   func handleCommand(_ command: TerminalClient.Command) {
     if handleTabCommand(command) {
       return

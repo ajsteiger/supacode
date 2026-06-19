@@ -333,7 +333,11 @@ struct SupacodeApp: App {
       let data = repos.flatMap { repo in
         repo.worktrees.map { worktree in
           let encodedID = worktree.id.addingPercentEncoding(withAllowedCharacters: pctSet) ?? worktree.id
-          var entry = ["id": encodedID]
+          let encodedRepo = repo.id.addingPercentEncoding(withAllowedCharacters: pctSet) ?? repo.id
+          // `name` is the git branch for attached worktrees (folder name when
+          // detached), so the iOS remote can show "project / branch" instead of
+          // just the worktree folder.
+          var entry = ["id": encodedID, "repo": encodedRepo, "name": worktree.name]
           if worktree.id == selectedWorktreeID { entry["focused"] = "1" }
           return entry
         }
@@ -405,10 +409,93 @@ struct SupacodeApp: App {
         ]
       }
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: data)
+    case "surfaceWatch":
+      Self.startSurfaceWatch(params: params, clientFD: clientFD, terminalManager: terminalManager)
     default:
       AgentHookSocketServer.sendCommandResponse(
         clientFD: clientFD, ok: false, error: "Unknown resource: \(resource)")
     }
+  }
+
+  /// Streams a surface's visible screen to a still-open client FD as
+  /// newline-delimited JSON frames, until the surface disappears or the client
+  /// (the remote `supacode surface watch` process over SSH) disconnects.
+  ///
+  /// The first frame is a full snapshot; subsequent frames send only changed
+  /// lines, so an idle terminal costs almost nothing on the wire. A periodic
+  /// heartbeat keeps the connection live and lets both ends notice a drop.
+  @MainActor
+  private static func startSurfaceWatch(
+    params: [String: String],
+    clientFD: Int32,
+    terminalManager: WorktreeTerminalManager
+  ) {
+    guard let worktreeID = params["worktreeID"], let surfaceID = params["surfaceID"] else {
+      AgentHookSocketServer.sendCommandResponse(
+        clientFD: clientFD, ok: false, error: "Missing worktreeID/surfaceID for surface watch.")
+      return
+    }
+    // Validate up front so a bad request gets a normal error response.
+    guard terminalManager.readSurfaceScreen(worktreeID: worktreeID, surfaceID: surfaceID) != nil
+    else {
+      AgentHookSocketServer.sendCommandResponse(
+        clientFD: clientFD, ok: false, error: "Surface not found: \(surfaceID)")
+      return
+    }
+
+    Task { @MainActor in
+      let tick = Duration.milliseconds(300)
+      let heartbeatEvery = 6  // ~1.8s of no changes → heartbeat
+      var lastLines: [String]?
+      var ticksSinceFrame = 0
+
+      while true {
+        guard
+          let text = terminalManager.readSurfaceScreen(worktreeID: worktreeID, surfaceID: surfaceID)
+        else {
+          _ = AgentHookSocketServer.sendStreamFrame(clientFD: clientFD, data: Self.frameData(["t": "g"]))
+          break
+        }
+
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var frame: [String: Any]?
+        if let previous = lastLines {
+          var changed: [[Any]] = []
+          for index in 0..<max(previous.count, lines.count) where index < lines.count {
+            let new = lines[index]
+            let old = index < previous.count ? previous[index] : ""
+            if new != old { changed.append([index, new]) }
+          }
+          if changed.isEmpty {
+            ticksSinceFrame += 1
+            if ticksSinceFrame >= heartbeatEvery { frame = ["t": "h"] }
+          } else {
+            frame = ["t": "p", "n": lines.count, "c": changed]
+          }
+        } else {
+          frame = ["t": "f", "lines": lines]
+        }
+        lastLines = lines
+
+        if let frame {
+          ticksSinceFrame = 0
+          guard AgentHookSocketServer.sendStreamFrame(clientFD: clientFD, data: Self.frameData(frame))
+          else { break }
+        }
+
+        do { try await Task.sleep(for: tick) } catch { break }
+      }
+
+      AgentHookSocketServer.closeStreamClient(clientFD)
+    }
+  }
+
+  /// Encodes a watch frame as a single line of JSON terminated with `\n` so the
+  /// remote reader can split the byte stream back into frames.
+  private static func frameData(_ object: [String: Any]) -> Data {
+    var data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data(#"{"t":"h"}"#.utf8)
+    data.append(0x0A)
+    return data
   }
 
   var body: some Scene {

@@ -220,6 +220,34 @@ final class AgentHookSocketServer {
     close(clientFD)
   }
 
+  /// Writes raw bytes to a still-open client FD, returning `false` if the write
+  /// failed (e.g. the client disconnected). Unlike ``sendQueryResponse`` /
+  /// ``sendCommandResponse`` this does NOT close the FD — it is used by
+  /// streaming responses (`surface watch`) that emit many frames over one
+  /// connection. The caller closes the FD when the stream ends.
+  @discardableResult
+  nonisolated static func sendStreamFrame(clientFD: Int32, data: Data) -> Bool {
+    data.withUnsafeBytes { buffer -> Bool in
+      guard let base = buffer.baseAddress else { return true }
+      var totalWritten = 0
+      while totalWritten < data.count {
+        let written = write(clientFD, base.advanced(by: totalWritten), data.count - totalWritten)
+        if written < 0 {
+          guard errno == EINTR else { return false }
+          continue
+        }
+        guard written > 0 else { return false }
+        totalWritten += written
+      }
+      return true
+    }
+  }
+
+  /// Closes a client FD held open for a streaming response.
+  nonisolated static func closeStreamClient(_ clientFD: Int32) {
+    close(clientFD)
+  }
+
   /// Writes a JSON response to a command client and closes the FD.
   nonisolated static func sendCommandResponse(
     clientFD: Int32, ok succeeded: Bool, error: String? = nil
@@ -259,6 +287,14 @@ final class AgentHookSocketServer {
       close(clientFD)
       return nil
     }
+
+    // Don't let a write to a disconnected client raise SIGPIPE and kill the
+    // app. Streaming responses (e.g. `surface watch`) keep the FD open and
+    // write across many frames, so the client can vanish mid-write; we detect
+    // that via the write's return value instead.
+    var noSigPipe: Int32 = 1
+    _ = setsockopt(
+      clientFD, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
     guard let data = readPayload(from: clientFD) else {
       close(clientFD)

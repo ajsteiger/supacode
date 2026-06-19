@@ -75,6 +75,43 @@ nonisolated enum SocketClient {
     }
   }
 
+  /// Connects, sends `data`, then streams response bytes to `onChunk` until the
+  /// server closes the connection (or a read error/timeout). Used for long-lived
+  /// streaming queries like `surface watch`, where the app keeps the connection
+  /// open and pushes many frames over time.
+  static func streamResponse(
+    to path: String,
+    data: Data,
+    readTimeout: TimeInterval = 15,
+    onChunk: (Data) throws -> Void
+  ) throws {
+    try withConnection(to: path, sending: data) { socketFD in
+      var timeout = timeval(tv_sec: Int(readTimeout), tv_usec: 0)
+      guard setsockopt(socketFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0
+      else {
+        throw Error.socketConfigFailed(errno: errno)
+      }
+
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while true {
+        let bytesRead = buffer.withUnsafeMutableBufferPointer { buf in
+          guard let base = buf.baseAddress else { return 0 }
+          return Darwin.read(socketFD, base, buf.count)
+        }
+        if bytesRead == 0 { break }  // server closed the stream
+        if bytesRead < 0 {
+          let err = errno
+          if err == EINTR { continue }
+          // A read timeout means the app went silent (heartbeats stopped) —
+          // treat it as a disconnect and end the stream.
+          if err == EAGAIN || err == EWOULDBLOCK { break }
+          throw Error.readFailed(errno: err)
+        }
+        try onChunk(Data(buffer.prefix(bytesRead)))
+      }
+    }
+  }
+
   /// Creates a socket, connects, writes data, shuts down the write side, runs body, then closes.
   private static func withConnection<T>(
     to path: String,

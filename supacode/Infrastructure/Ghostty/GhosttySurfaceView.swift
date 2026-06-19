@@ -627,6 +627,12 @@ final class GhosttySurfaceView: NSView, Identifiable {
     }
   }
 
+  /// Plain-text snapshot of the visible screen, for the iOS remote mirror
+  /// (`supacode surface watch`). Public wrapper over `readScreenContents()`.
+  func remoteScreenSnapshot() -> String {
+    readScreenContents()
+  }
+
   private func readScreenContents() -> String {
     guard let surface else { return "" }
     var text = ghostty_text_s()
