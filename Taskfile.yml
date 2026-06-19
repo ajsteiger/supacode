@@ -77,3 +77,12 @@ tasks:
         product="$(echo "$settings" | jq -r '.[0].buildSettings.FULL_PRODUCT_NAME')"
         exec_name="$(echo "$settings" | jq -r '.[0].buildSettings.EXECUTABLE_NAME')"
         exec "$build_dir/$product/Contents/MacOS/$exec_name"
+
+  install:
+    desc: Build (Debug) and install to /Applications as the canonical app, repointing the supacode CLI
+    cmds:
+      # Delegates to the Makefile so the install + CLI-symlink logic lives in
+      # one place. Does NOT relaunch: this session may run inside Supacode, and
+      # auto-relaunching would tear it down. Quit + reopen from /Applications
+      # afterwards (sessions survive a plain Quit via zmx).
+      - make install-dev-build

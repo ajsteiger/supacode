@@ -105,7 +105,16 @@ install-dev-build: build-app # install dev build to /Applications
 	echo "copying $$src -> $$dst"; \
 	rm -rf "$$dst"; \
 	ditto "$$src" "$$dst"; \
-	echo "installed $$dst"
+	echo "installed $$dst"; \
+	cli="$$dst/Contents/Resources/bin/supacode"; \
+	if [ -x "$$cli" ]; then \
+		if ln -sf "$$cli" /usr/local/bin/supacode 2>/dev/null; then \
+			echo "linked /usr/local/bin/supacode -> $$cli"; \
+		else \
+			echo "could not write /usr/local/bin/supacode; run: sudo ln -sf '$$cli' /usr/local/bin/supacode"; \
+		fi; \
+	fi; \
+	echo "next: quit Supacode (Quit, NOT 'Quit and Terminate Sessions') and reopen from /Applications"
 
 archive: $(TUIST_RELEASE_GENERATION_STAMP) # Archive Release build for distribution
 	mkdir -p build
