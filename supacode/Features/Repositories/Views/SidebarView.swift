@@ -6,6 +6,7 @@ import SwiftUI
 struct SidebarView: View {
   @Bindable var store: StoreOf<RepositoriesFeature>
   let terminalManager: WorktreeTerminalManager
+  let onCaptureIdea: () -> Void
   @Shared(.settingsFile) private var settingsFile
 
   var body: some View {
@@ -31,12 +32,27 @@ struct SidebarView: View {
         )
       }
     let openRepo = AppShortcuts.openRepository.effective(from: settingsFile.global.shortcutOverrides)
+    let captureIdea = AppShortcuts.captureIdea.effective(from: settingsFile.global.shortcutOverrides)
 
     return SidebarListView(
       store: store,
       terminalManager: terminalManager
     )
     .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button {
+          onCaptureIdea()
+        } label: {
+          Label {
+            Text("Idea")
+          } icon: {
+            Image(systemName: "lightbulb")
+              .accessibilityHidden(true)
+          }
+        }
+        .labelStyle(.iconOnly)
+        .help("Capture Idea (\(captureIdea?.display ?? "none"))")
+      }
       ToolbarItem(placement: .primaryAction) {
         Button {
           store.send(.setOpenPanelPresented(true))

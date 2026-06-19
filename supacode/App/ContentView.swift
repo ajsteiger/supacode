@@ -33,11 +33,17 @@ struct ContentView: View {
       let _ = contentRenderLogger.info("ContentView.body re-rendered")
     #endif
     return NavigationSplitView(columnVisibility: $leftSidebarVisibility) {
-      SidebarView(store: repositoriesStore, terminalManager: terminalManager)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          SidebarBottomCardView(store: store)
+      SidebarView(
+        store: repositoriesStore,
+        terminalManager: terminalManager,
+        onCaptureIdea: {
+          store.send(.presentIdeaCapture)
         }
+      )
+      .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        SidebarBottomCardView(store: store)
+      }
     } detail: {
       WorktreeDetailView(store: store, terminalManager: terminalManager)
     }
@@ -71,6 +77,11 @@ struct ContentView: View {
       item: $store.scope(state: \.deeplinkInputConfirmation, action: \.deeplinkInputConfirmation)
     ) { confirmationStore in
       DeeplinkInputConfirmationView(store: confirmationStore)
+    }
+    .sheet(
+      item: $store.scope(state: \.ideaCapture, action: \.ideaCapture)
+    ) { ideaStore in
+      IdeaCaptureView(store: ideaStore)
     }
     .sheet(
       item: $repositoriesStore.scope(state: \.worktreeCreationPrompt, action: \.worktreeCreationPrompt)
