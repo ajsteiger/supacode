@@ -27,6 +27,31 @@ final class CLIOutputParserTests: XCTestCase {
     ])
   }
 
+  func testWorktreesParsesRepoAndBranchColumns() {
+    let repo = "%2FUsers%2Fme%2FMy%20Repo%2F"
+    let focused = "\(underline)wt-id\t\(repo)\tfeat%2Fwork\(reset)"
+    let worktrees = CLIOutputParser.worktrees(focused)
+    XCTAssertEqual(worktrees.count, 1)
+    let wt = worktrees[0]
+    XCTAssertEqual(wt.id, "wt-id")
+    XCTAssertEqual(wt.repo, repo)
+    XCTAssertEqual(wt.branch, "feat%2Fwork")
+    XCTAssertTrue(wt.focused)
+    XCTAssertEqual(wt.displayName, "feat%2Fwork")
+    XCTAssertEqual(wt.projectName, "My Repo")
+    XCTAssertEqual(wt.qualifiedName, "My Repo / feat%2Fwork")
+  }
+
+  func testWorktreesBareIDFallsBackToFolderName() {
+    // Older Mac apps emit a bare id (no repo/branch columns).
+    let worktrees = CLIOutputParser.worktrees("/Users/me/proj/my-branch/")
+    XCTAssertEqual(worktrees.count, 1)
+    XCTAssertEqual(worktrees[0].branch, "")
+    XCTAssertNil(worktrees[0].projectName)
+    XCTAssertEqual(worktrees[0].displayName, "my-branch")
+    XCTAssertEqual(worktrees[0].qualifiedName, "my-branch")
+  }
+
   func testReposParsesPlainLines() {
     XCTAssertEqual(
       CLIOutputParser.repos("/Users/me/a/\n/Users/me/b/"),

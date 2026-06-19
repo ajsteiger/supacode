@@ -60,12 +60,20 @@ final class SurfaceMirror {
         while let newline = buffer.firstIndex(of: "\n") {
           let line = String(buffer[..<newline])
           buffer.removeSubrange(buffer.startIndex...newline)
-          guard let frame = TerminalFrame(jsonLine: line) else { continue }
-          apply(frame)
-          if case .gone = frame {
-            status = .ended
+          if let frame = TerminalFrame(jsonLine: line) {
+            apply(frame)
+            if case .gone = frame {
+              status = .ended
+              return
+            }
+          } else if let message = Self.errorMessage(jsonLine: line) {
+            // The Mac sent a `{"ok":false,"error":…}` envelope rather than
+            // frames — e.g. an older app without `surface watch`, or a surface
+            // that no longer exists. Surface it instead of silently "ending".
+            status = .failed(message)
             return
           }
+          // Otherwise a stray/partial line — skip it.
         }
       }
       if status == .live { status = .ended }
@@ -74,6 +82,20 @@ final class SurfaceMirror {
     } catch {
       status = .failed((error as? RemoteError)?.errorDescription ?? error.localizedDescription)
     }
+  }
+
+  /// Decodes the Mac's command/query error envelope (`{"ok":false,"error":…}`).
+  /// Nil for anything that isn't a recognizable error line, so genuine frames
+  /// and stray output aren't misread as failures.
+  private static func errorMessage(jsonLine: String) -> String? {
+    let trimmed = jsonLine.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty,
+      let data = trimmed.data(using: .utf8),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      object["ok"] as? Bool == false,
+      let message = object["error"] as? String
+    else { return nil }
+    return message
   }
 
   private func apply(_ frame: TerminalFrame) {

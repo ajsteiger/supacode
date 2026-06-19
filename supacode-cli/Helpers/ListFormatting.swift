@@ -16,6 +16,18 @@ nonisolated func formatScriptListLine(_ row: [String: String], running: Bool) ->
   return formatListLine(line, focused: running)
 }
 
+/// Formats a worktree row from the `worktrees` query as tab-separated
+/// columns: `<id>\t<repo>\t<branch>`. `id` and `repo` are percent-encoded
+/// paths (single shell-safe tokens); `branch` is the worktree's git branch
+/// (or folder name when detached). The focused worktree is underlined. Keeping
+/// `id` first preserves `cut -f1`-style consumers.
+nonisolated func formatWorktreeListLine(_ row: [String: String], focused: Bool) -> String {
+  let id = sanitizeColumnValue(row["id"] ?? "")
+  let repo = sanitizeColumnValue(row["repo"] ?? "")
+  let branch = sanitizeColumnValue(row["name"] ?? "")
+  return formatListLine("\(id)\t\(repo)\t\(branch)", focused: focused)
+}
+
 private nonisolated func sanitizeColumnValue(_ value: String) -> String {
   value.replacing("\t", with: " ").replacing("\n", with: " ").replacing("\r", with: " ")
 }

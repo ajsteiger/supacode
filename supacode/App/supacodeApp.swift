@@ -333,7 +333,11 @@ struct SupacodeApp: App {
       let data = repos.flatMap { repo in
         repo.worktrees.map { worktree in
           let encodedID = worktree.id.addingPercentEncoding(withAllowedCharacters: pctSet) ?? worktree.id
-          var entry = ["id": encodedID]
+          let encodedRepo = repo.id.addingPercentEncoding(withAllowedCharacters: pctSet) ?? repo.id
+          // `name` is the git branch for attached worktrees (folder name when
+          // detached), so the iOS remote can show "project / branch" instead of
+          // just the worktree folder.
+          var entry = ["id": encodedID, "repo": encodedRepo, "name": worktree.name]
           if worktree.id == selectedWorktreeID { entry["focused"] = "1" }
           return entry
         }

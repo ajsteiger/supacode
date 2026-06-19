@@ -33,8 +33,16 @@ enum CLIOutputParser {
     rows(output).map { Repo(id: $0.value) }
   }
 
+  /// Worktree rows are tab-separated `<id>\t<repo>\t<branch>`. Older Mac apps
+  /// emit a bare `<id>`, so the repo/branch columns are optional.
   static func worktrees(_ output: String) -> [Worktree] {
-    rows(output).map { Worktree(id: $0.value, focused: $0.marked) }
+    rows(output).compactMap { row in
+      let columns = row.value.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+      guard let id = columns.first, !id.isEmpty else { return nil }
+      let repo = columns.count > 1 ? columns[1] : ""
+      let branch = columns.count > 2 ? columns[2] : ""
+      return Worktree(id: id, focused: row.marked, repo: repo, branch: branch)
+    }
   }
 
   static func tabs(_ output: String) -> [Tab] {

@@ -32,13 +32,29 @@ struct Repo: Identifiable, Hashable, Sendable {
 }
 
 /// A worktree (`supacode worktree list`). `focused` mirrors the underline the
-/// CLI applies to the currently-focused row.
+/// CLI applies to the currently-focused row. `repo` is the owning repository's
+/// percent-encoded path and `branch` the worktree's git branch (empty for
+/// older Mac apps that don't emit the columns).
 struct Worktree: Identifiable, Hashable, Sendable {
   let id: String
   let focused: Bool
+  var repo: String = ""
+  var branch: String = ""
 
-  /// Human-readable worktree folder name (percent-decoded). Display only.
-  var displayName: String { RemoteDisplayName.leaf(id) }
+  /// The worktree's git branch, falling back to the folder name (older Mac
+  /// apps, or detached worktrees). This is the row's primary label.
+  var displayName: String {
+    branch.isEmpty ? RemoteDisplayName.leaf(id) : branch
+  }
+  /// Human-readable owning-repository (project) name, or nil when unknown.
+  var projectName: String? {
+    repo.isEmpty ? nil : RemoteDisplayName.leaf(repo)
+  }
+  /// "project / branch" when the project is known, else just the branch.
+  var qualifiedName: String {
+    guard let projectName else { return displayName }
+    return "\(projectName) / \(displayName)"
+  }
   /// Full percent-decoded path. Display only.
   var fullPath: String { RemoteDisplayName.full(id) }
 }

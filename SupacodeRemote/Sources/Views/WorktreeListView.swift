@@ -21,9 +21,18 @@ struct WorktreeListView: View {
           HStack {
             Image(systemName: worktree.focused ? "largecircle.fill.circle" : "circle")
               .foregroundStyle(worktree.focused ? Color.accentColor : .secondary)
-            Text(worktree.displayName)
-              .lineLimit(1)
-              .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(worktree.displayName)
+                .lineLimit(1)
+                .truncationMode(.middle)
+              if let projectName = worktree.projectName {
+                Text(projectName)
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+              }
+            }
           }
         }
       }

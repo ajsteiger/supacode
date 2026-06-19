@@ -17,6 +17,15 @@ final class SurfaceMirrorTests: XCTestCase {
     for _ in 0..<10_000 where mirror.status != .ended { await Task.yield() }
   }
 
+  /// Drives the mirror until it reaches any terminal status (ended or failed).
+  private func drainUntilTerminal(_ mirror: SurfaceMirror) async {
+    for _ in 0..<10_000 {
+      if case .failed = mirror.status { return }
+      if mirror.status == .ended { return }
+      await Task.yield()
+    }
+  }
+
   func testFullThenPatchAppliesChangedLine() async {
     let mirror = mirror(
       streaming: #"{"t":"f","lines":["a","b"]}"# + "\n" + #"{"t":"p","n":2,"c":[[1,"B"]]}"# + "\n")
@@ -44,5 +53,13 @@ final class SurfaceMirrorTests: XCTestCase {
     await drainUntilEnded(mirror)
     XCTAssertEqual(mirror.status, .ended)
     XCTAssertEqual(mirror.lines, ["x"])
+  }
+
+  func testErrorEnvelopeSurfacesAsFailed() async {
+    // An older Mac app without `surface watch` replies with this envelope
+    // instead of frames; the mirror must report it, not silently end.
+    let mirror = mirror(streaming: #"{"ok":false,"error":"Unknown resource: surfaceWatch"}"# + "\n")
+    await drainUntilTerminal(mirror)
+    XCTAssertEqual(mirror.status, .failed("Unknown resource: surfaceWatch"))
   }
 }
