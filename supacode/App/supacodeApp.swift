@@ -515,7 +515,7 @@ struct SupacodeApp: App {
     .environment(ghosttyShortcuts)
     .environment(commandKeyObserver)
     .commands {
-      WorktreeCommands(store: store)
+      SupacodeCommands(store: store)
       SidebarCommands()
       TerminalCommands(ghosttyShortcuts: ghosttyShortcuts)
       WindowCommands(ghosttyShortcuts: ghosttyShortcuts)
@@ -579,5 +579,20 @@ struct SupacodeApp: App {
     .windowToolbarStyle(.unified)
     .defaultSize(width: 720, height: 640)
     .restorationBehavior(.disabled)
+
+    MenuBarExtra("Supacode Ideas", systemImage: "lightbulb") {
+      let captureIdea = AppShortcuts.captureIdea.effective(from: store.settings.shortcutOverrides)
+      Button("Capture Idea…", systemImage: "lightbulb") {
+        store.send(.presentIdeaCapture)
+      }
+      .appKeyboardShortcut(captureIdea)
+      .help("Capture Idea (\(captureIdea?.display ?? "none"))")
+      Divider()
+      Button("Show Supacode", systemImage: "macwindow") {
+        NSApplication.shared.surfaceMainWindow()
+      }
+      .appKeyboardShortcut(AppShortcuts.showMainWindow.effective(from: store.settings.shortcutOverrides))
+      .help("Show Supacode")
+    }
   }
 }

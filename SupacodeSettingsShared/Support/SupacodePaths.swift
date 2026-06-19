@@ -163,8 +163,47 @@ public nonisolated enum SupacodePaths {
     baseDirectory.appending(path: "sidebar.json", directoryHint: .notDirectory)
   }
 
+  public static var ideasDirectory: URL {
+    baseDirectory.appending(path: "ideas", directoryHint: .isDirectory)
+  }
+
+  public static var globalIdeasURL: URL {
+    ideasDirectory.appending(path: "global.md", directoryHint: .notDirectory)
+  }
+
+  public static var repositoryIdeasDirectory: URL {
+    ideasDirectory.appending(path: "repositories", directoryHint: .isDirectory)
+  }
+
+  public static func repositoryIdeasURL(for rootURL: URL) -> URL {
+    repositoryIdeasDirectory.appending(
+      path: "\(ideaFileNamePrefix(for: rootURL))--\(ideaFileNamePathKey(for: rootURL)).md",
+      directoryHint: .notDirectory
+    )
+  }
+
   public static func repositorySettingsURL(for rootURL: URL) -> URL {
     rootURL.standardizedFileURL.appending(path: "supacode.json", directoryHint: .notDirectory)
+  }
+
+  private static func ideaFileNamePrefix(for rootURL: URL) -> String {
+    let fallback = repositoryDirectoryName(for: rootURL)
+    let raw = rootURL.lastPathComponent.isEmpty ? fallback : rootURL.lastPathComponent
+    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+    let scalars = raw.unicodeScalars.map { scalar in
+      allowed.contains(scalar) ? Character(scalar) : "-"
+    }
+    let collapsed = String(scalars)
+      .split(separator: "-", omittingEmptySubsequences: true)
+      .joined(separator: "-")
+    return collapsed.isEmpty ? "repository" : collapsed
+  }
+
+  private static func ideaFileNamePathKey(for rootURL: URL) -> String {
+    var allowed = CharacterSet.alphanumerics
+    allowed.insert(charactersIn: "-_.")
+    let path = rootURL.standardizedFileURL.path(percentEncoded: false)
+    return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path.replacing("/", with: "_")
   }
 
   private static func repositoryDirectoryName(for rootURL: URL) -> String {

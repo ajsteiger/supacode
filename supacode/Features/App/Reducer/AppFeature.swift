@@ -50,6 +50,7 @@ struct AppFeature {
     var worktreeMenuSnapshot: WorktreeMenuSnapshot = .init()
     @Presents var alert: AlertState<Alert>?
     @Presents var deeplinkInputConfirmation: DeeplinkInputConfirmationFeature.State?
+    @Presents var ideaCapture: IdeaCaptureFeature.State?
 
     init(
       repositories: RepositoriesFeature.State = .init(),
@@ -107,6 +108,8 @@ struct AppFeature {
     case settings(SettingsFeature.Action)
     case updates(UpdatesFeature.Action)
     case commandPalette(CommandPaletteFeature.Action)
+    case presentIdeaCapture
+    case ideaCapture(PresentationAction<IdeaCaptureFeature.Action>)
     case openActionSelectionChanged(OpenWorktreeAction)
     case worktreeSettingsLoaded(RepositorySettings, worktreeID: Worktree.ID)
     case openSelectedWorktree
@@ -992,6 +995,24 @@ struct AppFeature {
       case .commandPalette:
         return .none
 
+      case .presentIdeaCapture:
+        state.ideaCapture = IdeaCaptureFeature.State(destinations: state.ideaCaptureDestinations)
+        return .run { @MainActor _ in
+          NSApplication.shared.surfaceMainWindow()
+        }
+
+      case .ideaCapture(.presented(.delegate(.cancel))):
+        state.ideaCapture = nil
+        return .none
+
+      case .ideaCapture(.presented(.delegate(.saved))):
+        state.ideaCapture = nil
+        analyticsClient.capture("idea_captured", nil)
+        return .none
+
+      case .ideaCapture:
+        return .none
+
       case .terminalEvent(.notificationReceived(let worktreeID, let surfaceID, let title, let body)):
         var effects: [Effect<Action>] = [
           .send(.repositories(.worktreeNotificationReceived(worktreeID)))
@@ -1135,6 +1156,9 @@ struct AppFeature {
     }
     .ifLet(\.$deeplinkInputConfirmation, action: \.deeplinkInputConfirmation) {
       DeeplinkInputConfirmationFeature()
+    }
+    .ifLet(\.$ideaCapture, action: \.ideaCapture) {
+      IdeaCaptureFeature()
     }
     Reduce { state, action in
       // Cold-path gate. Without this, an agent storm fires
