@@ -11,7 +11,11 @@ vars:
   SIM_DEST: "platform=iOS Simulator,name=iPhone 17"
   # Physical device (Alex's iPhone 13). Override with `DEVICE_UDID=... task run`.
   DEVICE_UDID: "00008110-0006416C2E9B801E"
-  DEVICE_DEST: "platform=iOS,id={{.DEVICE_UDID}}"
+  # Device builds use a generic destination so the build never requires the
+  # phone to be plugged in / on the Wi-Fi tunnel — only `install` needs the
+  # device reachable. Pinning `-destination 'platform=iOS,id=...'` made
+  # `build-device` fail or hang whenever the device was offline.
+  DEVICE_DEST: "generic/platform=iOS"
   APP_PATH: "{{.DERIVED}}/Build/Products/Debug-iphoneos/SupacodeRemote.app"
 
 tasks:
@@ -61,19 +65,47 @@ tasks:
         xcodebuild -project {{.PROJECT}} -scheme {{.SCHEME}}
         -destination '{{.SIM_DEST}}' -derivedDataPath {{.DERIVED}} test
 
+  _require-device:
+    internal: true
+    silent: true
+    # `devicectl` reaches the device over whichever transport is live (USB or
+    # Wi-Fi) using the same UDID, so there is no separate USB/Wi-Fi install
+    # command — only a separate way to *connect*. This preflight turns the
+    # cryptic "CoreDeviceError 1011" into actionable guidance and reports the
+    # active transport.
+    cmds:
+      - |
+        j="$(mktemp)"
+        xcrun devicectl list devices --json-output "$j" >/dev/null 2>&1 || true
+        transport="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["result"]["devices"]; u=sys.argv[2]; print(next((x.get("connectionProperties",{}).get("transportType") or "None" for x in d if x.get("hardwareProperties",{}).get("udid")==u),"None"))' "$j" "{{.DEVICE_UDID}}")"
+        rm -f "$j"
+        case "$transport" in
+          wired)        echo "✓ Device {{.DEVICE_UDID}} reachable over USB";;
+          localNetwork) echo "✓ Device {{.DEVICE_UDID}} reachable over Wi-Fi";;
+          *)
+            echo "✗ Device {{.DEVICE_UDID}} is not reachable (transport: $transport)." >&2
+            echo "  USB:   plug the iPhone into this Mac with a cable and unlock it." >&2
+            echo "  Wi-Fi: in Xcode > Window > Devices and Simulators, select the" >&2
+            echo "         iPhone and tick 'Connect via network' once, then keep it on" >&2
+            echo "         the same Wi-Fi as this Mac. Confirm with 'task devices'." >&2
+            exit 1;;
+        esac
+
   install:
-    desc: Build and install the app onto the device (no launch)
+    desc: Build and install the app onto the device (USB or Wi-Fi; no launch)
     deps: [build-device]
     cmds:
+      - task: _require-device
       - xcrun devicectl device install app --device {{.DEVICE_UDID}} "{{.APP_PATH}}"
 
   launch:
     desc: Launch the installed app on the device
     cmds:
+      - task: _require-device
       - xcrun devicectl device process launch --device {{.DEVICE_UDID}} {{.BUNDLE_ID}}
 
   run:
-    desc: Build, install, and launch on the device (deploy to iPhone)
+    desc: Build, install, and launch on the device (deploy to iPhone over USB or Wi-Fi)
     cmds:
       - task: install
       - task: launch
@@ -82,6 +114,11 @@ tasks:
     desc: List connected devices
     cmds:
       - xcrun devicectl list devices
+
+  doctor:
+    desc: Report whether the target device is reachable and over which transport
+    cmds:
+      - task: _require-device
 
   open:
     desc: Open the project in Xcode
