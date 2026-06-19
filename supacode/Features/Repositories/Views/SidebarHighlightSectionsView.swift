@@ -1,10 +1,14 @@
 import ComposableArchitecture
+import Sharing
 import SupacodeSettingsShared
 import SwiftUI
 
 /// Pinned / Active highlight section renderer. Receives an already-ordered
 /// row ID list from `SidebarStructure` and just lays it out; no per-leaf
-/// classification or sort runs here.
+/// classification or sort runs here. The Active section is independently
+/// collapsible (`@Shared(.sidebarActiveHighlightCollapsed)`) and carries a
+/// stronger divider beneath it so the hoisted rows read as separate from the
+/// project list below.
 struct SidebarHighlightSection: View {
   let kind: SidebarStructure.HighlightKind
   let rowIDs: [Worktree.ID]
@@ -16,25 +20,66 @@ struct SidebarHighlightSection: View {
   /// Empty when Cmd isn't pressed; the caller builds it once for the whole
   /// composed hotkey order.
   let shortcutHintByID: [Worktree.ID: String]
+  @Shared(.sidebarActiveHighlightCollapsed) private var activeCollapsed: Bool
 
   var body: some View {
-    Section {
-      ForEach(rowIDs, id: \.self) { rowID in
-        SidebarHighlightRow(
-          rowID: rowID,
-          store: store,
-          terminalManager: terminalManager,
-          selectedWorktreeIDs: selectedWorktreeIDs,
-          repositoryHighlightByID: repositoryHighlightByID,
-          shortcutHint: shortcutHintByID[rowID]
-        )
+    switch kind {
+    case .active:
+      Section(isExpanded: activeExpansionBinding) {
+        rows
+        SidebarHighlightDividerRow()
+      } header: {
+        header
       }
-    } header: {
-      HStack(spacing: 4) {
-        Text(kind.title)
-        SidebarHighlightHeaderDot(color: kind.indicatorColor)
+    case .pinned:
+      Section {
+        rows
+      } header: {
+        header
       }
     }
+  }
+
+  @ViewBuilder private var rows: some View {
+    ForEach(rowIDs, id: \.self) { rowID in
+      SidebarHighlightRow(
+        rowID: rowID,
+        store: store,
+        terminalManager: terminalManager,
+        selectedWorktreeIDs: selectedWorktreeIDs,
+        repositoryHighlightByID: repositoryHighlightByID,
+        shortcutHint: shortcutHintByID[rowID]
+      )
+    }
+  }
+
+  private var header: some View {
+    HStack(spacing: 4) {
+      Text(kind.title)
+      SidebarHighlightHeaderDot(color: kind.indicatorColor)
+    }
+  }
+
+  private var activeExpansionBinding: Binding<Bool> {
+    Binding(
+      get: { !activeCollapsed },
+      set: { isExpanded in $activeCollapsed.withLock { $0 = !isExpanded } }
+    )
+  }
+}
+
+/// Bolder rule rendered as the Active section's last row, separating the
+/// hoisted highlight rows from the repository list below. Non-selectable.
+private struct SidebarHighlightDividerRow: View {
+  var body: some View {
+    Rectangle()
+      .fill(.tertiary)
+      .frame(height: 2)
+      .listRowInsets(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
+      .listRowSeparator(.hidden)
+      .selectionDisabled()
+      .moveDisabled(true)
+      .accessibilityHidden(true)
   }
 }
 

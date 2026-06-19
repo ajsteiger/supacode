@@ -167,4 +167,11 @@ nonisolated extension SharedReaderKey where Self == AppStorageKey<Bool>.Default 
   static var sidebarGroupActiveRows: Self {
     Self[.appStorage("sidebarGroupActiveRows"), default: true]
   }
+
+  /// Collapse state of the hoisted Active section. Defaults to expanded so the
+  /// section is visible on first launch; the user can collapse it independently
+  /// of the per-repo expansion state.
+  static var sidebarActiveHighlightCollapsed: Self {
+    Self[.appStorage("sidebarActiveHighlightCollapsed"), default: false]
+  }
 }

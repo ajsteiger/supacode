@@ -242,6 +242,7 @@ private struct SidebarSectionDispatcher: View {
         SidebarGitRepositorySection(
           repository: repository,
           groups: groups,
+          activeCount: structure.activeCountByRepository[repositoryID] ?? 0,
           shortcutHintByID: shortcutHintByID,
           selectedWorktreeIDs: selectedWorktreeIDs,
           store: store,
@@ -255,6 +256,7 @@ private struct SidebarSectionDispatcher: View {
 private struct SidebarGitRepositorySection: View {
   let repository: Repository
   let groups: [SidebarItemGroup]
+  let activeCount: Int
   let shortcutHintByID: [Worktree.ID: String]
   let selectedWorktreeIDs: Set<Worktree.ID>
   @Bindable var store: StoreOf<RepositoriesFeature>
@@ -262,6 +264,7 @@ private struct SidebarGitRepositorySection: View {
   var body: some View {
     let isRemovingRepository = store.state.isRemovingRepository(repository)
     let section = store.state.sidebar.sections[repository.id]
+    let isExpanded = store.state.isRepositoryExpanded(repository.id)
     Section(isExpanded: repositoryExpansionBinding) {
       SidebarItemsView(
         repository: repository,
@@ -276,7 +279,9 @@ private struct SidebarGitRepositorySection: View {
         name: repository.name,
         customTitle: section?.title,
         color: section?.color,
-        isRemoving: isRemovingRepository
+        isRemoving: isRemovingRepository,
+        // Only badge a collapsed repo — expanded repos show the rows directly.
+        activeCount: isExpanded ? 0 : activeCount
       )
     }
     .sectionActions {

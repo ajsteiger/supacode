@@ -207,6 +207,26 @@ enum SidebarPersistenceMigrator {
     )
   }
 
+  /// One-shot schema 1 → 2 migration: collapse every existing repository
+  /// section once so users upgrading into the "collapsed by default" sidebar
+  /// see the tidy project list instead of every repo's worktrees. Operates on
+  /// the live `@Shared(.sidebar)` (the legacy file-fold above has already run
+  /// and stamped `schemaVersion >= 1` by the time this is called). Idempotent:
+  /// gated on `schemaVersion < 2`, and bumps to `2` after collapsing. Runs
+  /// immediately after `migrateIfNeeded()` at app launch.
+  @MainActor
+  static func collapseAllRepositoriesIfNeeded() {
+    @Shared(.sidebar) var sidebar
+    guard sidebar.schemaVersion < 2 else { return }
+    $sidebar.withLock { state in
+      for id in state.sections.keys {
+        state.sections[id]?.collapsed = true
+      }
+      state.schemaVersion = 2
+    }
+    logger.info("Collapsed all repository sections on upgrade (schema 1 → 2).")
+  }
+
   /// Decodes the existing `sidebar.json` (if present) and returns
   /// `true` when it already carries a migrated `schemaVersion`.
   /// Any other state (missing file, decode failure,
@@ -300,9 +320,16 @@ enum SidebarPersistenceMigrator {
     legacyWorktreeOrder: [String: [String]],
     legacyPinnedSet: Set<Worktree.ID>
   ) {
-    // Canonical baseline: every known root, in settings order.
+    // Canonical baseline: every known root, in settings order. Seed expanded
+    // (`collapsed: false`) so the schema 0 → 1 migration faithfully preserves
+    // the legacy expand state — `applyCollapsedFlags` re-collapses only the
+    // repos the user had collapsed, and the one-shot schema 1 → 2 migration
+    // (`collapseAllRepositoriesIfNeeded`) is what folds everything for the
+    // "collapsed by default" upgrade. Relying on `Section.init`'s new
+    // `collapsed: true` default here would silently collapse legacy-expanded
+    // repos in the 0 → 1 step and make `applyCollapsedFlags` a no-op.
     for root in legacyRoots where state.sections[root] == nil {
-      state.sections[root] = .init()
+      state.sections[root] = .init(collapsed: false)
     }
     // Override layer: `legacyOrder` wins — pull matching roots to
     // the top in the order the user curated. Roots present in
@@ -317,7 +344,7 @@ enum SidebarPersistenceMigrator {
       guard seen.insert(id).inserted else {
         continue
       }
-      reordered[id] = state.sections[id] ?? .init()
+      reordered[id] = state.sections[id] ?? .init(collapsed: false)
     }
     for (id, section) in state.sections where !seen.contains(id) {
       reordered[id] = section
