@@ -133,6 +133,9 @@ struct SidebarStructureTests {
     // Pin `pinned` so it qualifies for the Pinned highlight section.
     state.$sidebar.withLock { sidebar in
       var section = sidebar.sections[repository.id] ?? .init()
+      // Expand so the per-repo rows are visible and thus hotkey-eligible
+      // (collapsed repos contribute no slots under collapse-by-default).
+      section.collapsed = false
       var pinnedBucket = section.buckets[.pinned] ?? .init()
       pinnedBucket.items[pinned.id] = .init()
       section.buckets[.pinned] = pinnedBucket
@@ -336,6 +339,9 @@ struct SidebarStructureTests {
     var state = makeState(repositories: [repository])
     state.$sidebar.withLock { sidebar in
       var section = sidebar.sections[repository.id] ?? .init()
+      // Expand so the per-repo rows are visible and thus hotkey-eligible
+      // (collapsed repos contribute no slots under collapse-by-default).
+      section.collapsed = false
       var pinnedBucket = section.buckets[.pinned] ?? .init()
       pinnedBucket.items[charlie.id] = .init()
       pinnedBucket.items[alpha.id] = .init()

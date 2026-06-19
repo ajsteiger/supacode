@@ -119,6 +119,14 @@ struct WorktreeDetailView: View {
         )
       }
     }
+    // Global active-sessions strip, above the toolbar. Scoped to the
+    // repositories store so chip churn re-renders only the strip, not the
+    // detail body. The strip hides itself when there are no active sessions.
+    .safeAreaInset(edge: .top, spacing: 0) {
+      ActiveSessionsStripView(
+        store: store.scope(state: \.repositories, action: \.repositories)
+      )
+    }
     let hasRunningRunScript = state.hasRunningRunScript
     let resolvedSelection: OpenWorktreeAction? =
       hasActiveWorktree ? OpenWorktreeAction.availableSelection(store.openActionSelection) : nil

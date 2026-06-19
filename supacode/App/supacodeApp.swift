@@ -140,6 +140,9 @@ struct SupacodeApp: App {
     // half-finished migration that left a `schemaVersion == 0` file
     // still gets retried.
     SidebarPersistenceMigrator.migrateIfNeeded()
+    // One-shot (schema 1 → 2): collapse existing repos so upgrades land in the
+    // new "collapsed by default" layout. Idempotent; no-ops after first run.
+    SidebarPersistenceMigrator.collapseAllRepositoriesIfNeeded()
     @Shared(.settingsFile) var settingsFile
     let initialSettings = settingsFile.global
     let infoDictionary = Bundle.main.infoDictionary ?? [:]

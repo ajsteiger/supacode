@@ -226,6 +226,10 @@ struct SidebarStructure: Equatable, Sendable {
   /// this to translate `.onMove` flat offsets into the index space the
   /// `.repositoriesMoved` reducer action expects.
   var reorderableRepositoryIDs: [Repository.ID]
+  /// Count of active-stream sessions per repository, used by the collapsed
+  /// repo header's activity indicator so the user can tell which collapsed
+  /// repos have work in flight without expanding them.
+  var activeCountByRepository: [Repository.ID: Int]
 
   static let empty = SidebarStructure(
     sections: [],
@@ -233,7 +237,8 @@ struct SidebarStructure: Equatable, Sendable {
     hotkeySlots: [],
     slotByID: [:],
     repositoryHighlightByID: [:],
-    reorderableRepositoryIDs: []
+    reorderableRepositoryIDs: [],
+    activeCountByRepository: [:]
   )
 
   /// First-frame value used before the reducer recomputes. Surfaces the
@@ -245,7 +250,8 @@ struct SidebarStructure: Equatable, Sendable {
     hotkeySlots: [],
     slotByID: [:],
     repositoryHighlightByID: [:],
-    reorderableRepositoryIDs: []
+    reorderableRepositoryIDs: [],
+    activeCountByRepository: [:]
   )
 }
 
@@ -295,8 +301,9 @@ struct CacheInvalidations: OptionSet {
   static let sidebarStructure = CacheInvalidations(rawValue: 1 << 0)
   static let selectedWorktreeSlice = CacheInvalidations(rawValue: 1 << 1)
   static let toolbarNotificationGroups = CacheInvalidations(rawValue: 1 << 2)
+  static let activeStream = CacheInvalidations(rawValue: 1 << 3)
   static let all: CacheInvalidations = [
-    .sidebarStructure, .selectedWorktreeSlice, .toolbarNotificationGroups,
+    .sidebarStructure, .selectedWorktreeSlice, .toolbarNotificationGroups, .activeStream,
   ]
 }
 
@@ -304,11 +311,11 @@ extension SidebarItemFeature.Action {
   var cacheInvalidations: CacheInvalidations {
     switch self {
     case .lifecycleChanged, .runningScriptStarted, .runningScriptStopped:
-      return [.sidebarStructure, .selectedWorktreeSlice]
+      return [.sidebarStructure, .selectedWorktreeSlice, .activeStream]
     case .agentSnapshotChanged:
-      return .sidebarStructure
+      return [.sidebarStructure, .activeStream]
     case .terminalProjectionChanged:
-      return [.sidebarStructure, .toolbarNotificationGroups]
+      return [.sidebarStructure, .toolbarNotificationGroups, .activeStream]
     case .pullRequestChanged:
       return .selectedWorktreeSlice
     case .diffStatsChanged, .pullRequestQueryStarted,
@@ -378,6 +385,11 @@ extension RepositoriesFeature.Action {
       .worktreeHistoryBack, .worktreeHistoryForward:
       return .selectedWorktreeSlice
 
+    // Active-sessions strip chip mutations touch only the stream projection.
+    // (The tap's follow-up `.selectWorktree` declares the slice invalidation.)
+    case .activeStripChipTapped, .activeStripChipDismissed:
+      return .activeStream
+
     // Repo customization save mutates the section title / color, which flow
     // into the sidebar layout's highlight tag and the notification group name.
     case .repositoryCustomization(.presented(.delegate(.save))):
@@ -443,6 +455,11 @@ extension RepositoriesFeature.State {
   /// in one place instead of needing two coordinated updates.
   @MainActor
   mutating func applyCacheRecomputes(_ invalidations: CacheInvalidations) {
+    // Active stream first so the structure's `activeCountByRepository` (read by
+    // the collapsed repo header) reflects this event, not the previous one.
+    if invalidations.contains(.activeStream) {
+      updateActiveStreamIfChanged()
+    }
     if invalidations.contains(.sidebarStructure) {
       recomputeSidebarStructureIfChanged()
     }
@@ -493,7 +510,8 @@ extension RepositoriesFeature.State {
         hotkeySlots: [],
         slotByID: [:],
         repositoryHighlightByID: [:],
-        reorderableRepositoryIDs: []
+        reorderableRepositoryIDs: [],
+        activeCountByRepository: [:]
       )
     }
 
@@ -525,7 +543,8 @@ extension RepositoriesFeature.State {
         pinnedHoisted: hoists.pinned,
         activeHoisted: hoists.active
       ),
-      reorderableRepositoryIDs: repoSections.reorderableRepositoryIDs
+      reorderableRepositoryIDs: repoSections.reorderableRepositoryIDs,
+      activeCountByRepository: activeStreamCountByRepository
     )
   }
 

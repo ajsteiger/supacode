@@ -170,6 +170,16 @@ struct RepositoriesFeature {
     /// mutation across all worktrees). Recomputed via
     /// `recomputeToolbarNotificationGroupsIfChanged()`.
     var toolbarNotificationGroupsCache: [ToolbarNotificationRepositoryGroup] = []
+    /// Per-session bookkeeping for the active-sessions strip (above the detail
+    /// toolbar). Maintained by `updateActiveStreamIfChanged()`; kept out of
+    /// per-leaf state so recency tracking doesn't feed the sidebar-structure
+    /// recompute. See `ActiveStream.swift`.
+    var activeStream: [Worktree.ID: ActiveStreamEntry] = [:]
+    /// Sorted, view-ready projection of `activeStream` the strip renders.
+    var activeStripChips: [ActiveStreamChip] = []
+    /// Monotonic recency counter handed to `ActiveStreamEntry.sortSequence` on
+    /// each notable transition; higher = more recent = leftmost.
+    var activeStreamSequence: Int = 0
     @Presents var worktreeCreationPrompt: WorktreeCreationPromptFeature.State?
     @Presents var repositoryCustomization: RepositoryCustomizationFeature.State?
     @Presents var worktreeCustomization: WorktreeCustomizationFeature.State?
@@ -271,6 +281,11 @@ struct RepositoriesFeature {
       roots: [URL]
     )
     case selectWorktree(Worktree.ID?, focusTerminal: Bool = false)
+    /// Active-sessions strip: clicking a chip selects its worktree and clears
+    /// the chip (dismiss + navigate).
+    case activeStripChipTapped(Worktree.ID)
+    /// Active-sessions strip: the chip's ✕ removes it without navigating.
+    case activeStripChipDismissed(Worktree.ID)
     case selectWorktreeAtHotkeySlot(Int)
     case selectNextWorktree
     case selectPreviousWorktree
@@ -756,6 +771,17 @@ struct RepositoriesFeature {
           )
         }
         return .merge(effects)
+
+      case .activeStripChipTapped(let worktreeID):
+        // Dismiss the chip (so a still-running session doesn't immediately
+        // re-insert on the post-reduce recompute) and navigate to it. It
+        // re-enters the strip only on a fresh awaiting / done transition.
+        state.activeStream[worktreeID]?.dismissed = true
+        return .send(.selectWorktree(worktreeID, focusTerminal: true))
+
+      case .activeStripChipDismissed(let worktreeID):
+        state.activeStream[worktreeID]?.dismissed = true
+        return .none
 
       case .selectWorktreeAtHotkeySlot(let index):
         // Snapshot-driven menu items capture only the slot index, so the

@@ -89,7 +89,9 @@ nonisolated struct SidebarState: Equatable, Sendable, Codable {
     var color: RepositoryColor?
 
     init(
-      collapsed: Bool = false,
+      // Repositories collapse by default so the sidebar opens to a tidy
+      // project list; the user expands a repo to reveal its worktrees.
+      collapsed: Bool = true,
       buckets: OrderedDictionary<BucketID, Bucket> = [:],
       title: String? = nil,
       color: RepositoryColor? = nil
