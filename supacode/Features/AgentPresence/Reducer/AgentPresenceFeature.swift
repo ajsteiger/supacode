@@ -240,7 +240,7 @@ struct AgentPresenceFeature {
     var result: [PresenceKey: Set<pid_t>] = [:]
     for (key, pids) in snapshot {
       // `kill(0, 0)` / `kill(-N, 0)` succeed against the caller's process group; reject non-positive pids.
-      let alive = pids.filter { $0 > 0 && kill($0, 0) == 0 }
+      let alive = pids.filter { ProcessLiveness.isAlive($0) }
       if alive != pids {
         result[key] = alive
       }
@@ -306,7 +306,7 @@ struct AgentPresenceFeature {
   /// Rejects non-positive pids; `kill(0, ...)` targets process groups, not
   /// individual processes.
   nonisolated static func isAlive(_ pid: pid_t) -> Bool {
-    pid > 0 && kill(pid, 0) == 0
+    ProcessLiveness.isAlive(pid)
   }
 
   /// A hook event that raced ahead of the restore takes precedence.

@@ -273,6 +273,11 @@ struct AgentPresenceFeatureTests {
 
   // MARK: - Liveness.
 
+  @Test func livenessTreatsPermissionDeniedProbeAsAlive() {
+    #expect(ProcessLiveness.isAlive(probeResult: -1, errnoCode: EPERM))
+    #expect(!ProcessLiveness.isAlive(probeResult: -1, errnoCode: ESRCH))
+  }
+
   @Test func livenessSweepEvictsRecordsForDeadPid() {
     var harness = Harness()
     let surfaceID = UUID()

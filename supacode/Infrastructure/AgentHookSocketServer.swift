@@ -56,8 +56,8 @@ final class AgentHookSocketServer {
       guard entry.hasPrefix("pid-"),
         let pid = Int32(entry.dropFirst(4))
       else { continue }
-      // kill(pid, 0) returns 0 if the process exists.
-      guard kill(pid, 0) != 0 else { continue }
+      // `kill(pid, 0)` can return EPERM for a live process owned by this user.
+      guard !ProcessLiveness.isAlive(pid) else { continue }
       let stalePath = "\(directory)/\(entry)"
       unlink(stalePath)
       socketLogger.info("Pruned stale socket: \(entry)")

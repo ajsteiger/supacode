@@ -16,7 +16,7 @@ nonisolated enum SocketDiscovery {
     guard filename.hasPrefix("pid-"),
       let pid = Int32(filename.dropFirst(4))
     else { return false }
-    return kill(pid, 0) == 0
+    return processExists(pid)
   }
 
   /// Lists all live Supacode sockets in `/tmp/supacode-<uid>/`.
@@ -35,9 +35,16 @@ nonisolated enum SocketDiscovery {
     return entries.compactMap { entry in
       guard entry.hasPrefix("pid-"),
         let pid = Int32(entry.dropFirst(4)),
-        kill(pid, 0) == 0
+        processExists(pid)
       else { return nil }
       return "\(directory)/\(entry)"
     }
+  }
+
+  private static func processExists(_ pid: Int32) -> Bool {
+    guard pid > 0 else { return false }
+    errno = 0
+    let result = kill(pid, 0)
+    return result == 0 || errno == EPERM
   }
 }
